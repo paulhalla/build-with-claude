@@ -49,6 +49,27 @@ for both. The silkscreen on the underside has the model name. You can
 also probe over REPL after flashing — the Advance has additional I2C
 devices that the original lacks (check with `smoke_test.py`).
 
+### Internal I2C pins
+
+The internal I2C bus on the Cardputer family is **SDA=GPIO8, SCL=GPIO9**
+— *not* the classic-Core `21/22` (GPIO22 does not exist on the ESP32-S3,
+so those pins raise `invalid pin`). `smoke_test.py` selects pins by
+`os.uname().machine`; the Cardputer reports `M5STACK Cardputer with
+ESP32-S3-FN8`. A scan on a Cardputer-Adv returns:
+
+| Addr   | Device                               |
+|--------|--------------------------------------|
+| `0x34` | TCA8418 keyboard matrix controller   |
+| `0x69` | IMU (BMI270 / 6-axis)                |
+| `0x18` | accelerometer / sensor               |
+
+The original Cardputer uses a GPIO-matrix keyboard (no TCA8418) and
+lacks the Adv's extra sensors, so its scan returns fewer/none of these —
+the `0x34`/`0x69` pair is a reliable Adv fingerprint. Note that this bus
+is owned by UIFlow's running keyboard driver: a single scan is fine, but
+repeatedly re-init'ing `I2C(0)` on it while the launcher runs triggers
+TCA8418 IRQ `OSError: 259` storms.
+
 Both variants live in the `cardputer` category in the M5Burner manifest.
 They are distinguished by manifest *name*, not version suffix:
 - Original → `UIFlow2.0`

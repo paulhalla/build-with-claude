@@ -17,18 +17,46 @@ import mpy_repl
 
 SMOKE_SCRIPT = """
 import M5
+import os
 import time
 from machine import I2C, Pin
 
 M5.begin()
 
-# Internal I2C bus — SDA=21, SCL=22 on classic Core.
+# Internal I2C bus pins differ by board. The classic Core uses
+# SDA=21/SCL=22, but GPIO22 does not physically exist on the ESP32-S3
+# (pins 22-25 are not bonded out), so those pins raise "invalid pin"
+# on any S3 board. Pick by os.uname().machine so one smoke test covers
+# the whole family. Match specific board families, NOT a broad "S3"
+# substring — the Cardputer and CoreS3 are both S3 but use different
+# internal buses, so a catch-all would mis-scan the CoreS3.
+#
+#   Board                       (SDA, SCL)  Notes
+#   Classic Core (ESP32)        (21, 22)    Basic/Gray/Fire/Core2 internal bus
+#   Cardputer / Cardputer-Adv   (8,  9)     hosts TCA8418 keyboard (0x34); the
+#                                           Adv adds the IMU (0x69) + sensors.
+#                                           Verified on a Cardputer-Adv.
+#   CoreS3 / CoreS3 SE          (12, 11)    from M5Stack docs; NOT verified here.
+I2C_PINS = (
+    ('Cardputer', (8, 9)),
+    ('CoreS3', (12, 11)),
+    ('Core S3', (12, 11)),
+)
 try:
-    i2c = I2C(0, sda=Pin(21), scl=Pin(22), freq=100000)
+    machine_id = os.uname().machine
+except Exception:
+    machine_id = ''
+_sda, _scl = 21, 22
+for _key, _pins in I2C_PINS:
+    if _key in machine_id:
+        _sda, _scl = _pins
+        break
+try:
+    i2c = I2C(0, sda=Pin(_sda), scl=Pin(_scl), freq=100000)
     devs = i2c.scan()
-    print('I2C', [hex(d) for d in devs])
+    print('I2C', [hex(d) for d in devs], 'pins', (_sda, _scl), repr(machine_id))
 except Exception as e:
-    print('I2C-FAIL', e)
+    print('I2C-FAIL', e, 'pins', (_sda, _scl), repr(machine_id))
 
 # LCD test — fill 3 colors briefly.
 try:
